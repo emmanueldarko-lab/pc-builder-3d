@@ -1,0 +1,33 @@
+# dependencies and builds
+node_modules/
+dist/
+.vite/
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# local data
+*.db
+*.db-journal
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# environment
+.env
+.env.local
+.env.*.local
+
+# local-only Eniun PC Lab reference clone (not part of PC BUILDER 3D)
+pclab/
+
+# vercel
+.vercel/
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
