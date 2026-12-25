@@ -140,6 +140,8 @@ The backend is the single source of truth. Every rule — installation validatio
 ```
 Computer Assembly Simulation/
 ├── README.md
+├── vercel.json                 # Vercel Services: frontend (Vite) + backend (FastAPI) + rewrites
+├── .vercelignore               # keeps the local venv, DB, uploads and reference clone out of deploys
 ├── backend/
 │   ├── .env.example            # environment template
 │   ├── requirements.txt
@@ -306,6 +308,48 @@ cd backend
 ---
 
 ## Deployment
+
+### Vercel (this repository's live setup)
+
+- **Live site:** https://pc-builder-3d-two.vercel.app
+- **GitHub repository:** https://github.com/emmanueldarko-lab/pc-builder-3d (connected to the Vercel project, so every push to `main` redeploys production)
+
+The root `vercel.json` uses [Vercel Services](https://vercel.com/docs/services) to build and serve both halves as one project on one domain:
+
+| Service | Root | Runtime | Configuration |
+| --- | --- | --- | --- |
+| `frontend` | `frontend/` | Vite static build | `npm ci`, `npm run build`, output `dist/`; service rewrite sends every path to `/index.html` so client-side routes such as `/builder` survive a reload |
+| `backend` | `backend/` | FastAPI on Python 3.12 | entrypoint `app.main:app`, dependencies from `backend/requirements.txt`, `maxDuration` 60 s, tests / `.venv` / local DB excluded from the function bundle |
+
+Top-level rewrites send `/api/*` and `/uploads/*` to `backend` and everything else to `frontend`. The browser therefore calls the API on its own origin, so `VITE_API_URL` stays empty in production.
+
+**Deploying your own copy:**
+
+```bash
+npm i -g vercel
+vercel login
+vercel link --yes --project pc-builder-3d        # creates the project and connects the GitHub repository
+
+# Project environment variables (repeat with --environment preview for preview deployments)
+printf '%s' 'sqlite:////tmp/pcbuilder.db' | vercel env add DATABASE_URL production
+printf '%s' '/tmp/uploads'               | vercel env add UPLOAD_DIR production
+printf '%s' 'production'                 | vercel env add APP_ENV production
+printf '%s' '<long random string>'       | vercel env add JWT_SECRET production
+printf '%s' 'admin@pcbuilder.local'      | vercel env add ADMIN_EMAIL production
+printf '%s' '<strong password>'          | vercel env add ADMIN_PASSWORD production
+printf '%s' 'https://pc-builder-3d-two.vercel.app' | vercel env add CORS_ORIGINS production
+
+vercel --prod
+```
+
+**Serverless notes.**
+
+- Vercel Functions have a read-only filesystem except for `/tmp`, so the deployment points `DATABASE_URL` at `sqlite:////tmp/pcbuilder.db` and `UPLOAD_DIR` at `/tmp/uploads`.
+- On every cold start `backend/app/main.py` creates the upload folder and runs the idempotent seed (hardware catalogue, lessons, challenges, bootstrap administrator), so the site is always usable even on a brand-new instance.
+- Anything written at runtime — registered accounts, builds, diagnostics, uploaded files — lives only in that instance's `/tmp`. It survives while the instance stays warm and is lost when the instance is recycled, so treat the live deployment as a demo: for durable data, point `DATABASE_URL` at a hosted PostgreSQL database (add `psycopg[binary]` to `backend/requirements.txt`) and move uploads to object storage.
+- `pclab/` (the local Eniun PC Lab reference clone) is excluded from both Git and Vercel through `.gitignore` and `.vercelignore`.
+
+### Other platforms
 
 1. **Database:** provision PostgreSQL and set `DATABASE_URL` (install the driver, e.g. `pip install "psycopg[binary]"`). Tables and seed data are created on first start.
 2. **Secrets:** set a long random `JWT_SECRET`, `APP_ENV=production`, a strong `ADMIN_PASSWORD`, and `CORS_ORIGINS` to the public web origin.
